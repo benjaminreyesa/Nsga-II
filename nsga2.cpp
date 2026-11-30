@@ -6,6 +6,9 @@
 
 static const double INF = std::numeric_limits<double>::infinity();
 
+Parametros PRM;
+std::vector<EstadGen> TRAZA;
+
 // =========================== REPRESENTACION ===========================
 // Vector entero de longitud variable con separadores negativos.
 //   positivos: puntos de recoleccion ; negativos -1..-V: fin de ruta del vehiculo.
@@ -210,11 +213,88 @@ std::vector<int> orientada_balance(const Instancia& inst, RNG&) {
     return codifica(rutas, inst);
 }
 
+// ---- reparacion de capacidad y turno (solo poblacion inicial, si PRM.rep_ini = 1) ----
+// Mientras una ruta viole capacidad o turno, saca el punto cuya salida deja menor violacion
+// y lo inserta en el vehiculo y posicion de menor recorrido adicional donde queda factible.
+// Es determinista (no usa el generador aleatorio) y no garantiza factibilidad: si un punto
+// no cabe en ningun otro vehiculo, la ruta queda como esta.
+struct EstadoRuta { std::vector<double> carga_r; double carga = 0.0, dist = 0.0; };
+
+static EstadoRuta estado_ruta(int v, const std::vector<int>& ruta, const Instancia& inst) {
+    EstadoRuta e; e.carga_r.assign(inst.R.size(), 0.0);
+    for (int i : ruta) {
+        for (size_t t = 0; t < inst.R.size(); ++t) {
+            auto it = inst.q.find({i, inst.R[t]});
+            if (it != inst.q.end()) e.carga_r[t] += it->second;
+        }
+        e.carga += inst.carga_punto.at(i);
+    }
+    e.dist = largo_ruta(inst.vehicle_map[v].first, ruta, inst);
+    return e;
+}
+
+static double viol_estado(int v, const EstadoRuta& e, const Instancia& inst) {
+    int k = inst.vehicle_map[v].second;
+    double viol = 0.0;
+    for (size_t t = 0; t < inst.R.size(); ++t) {
+        double cap = inst.Q.count({inst.R[t], k}) ? inst.Q.at({inst.R[t], k}) : 0.0;
+        double sobra = (1.0 + inst.beta) * e.carga_r[t] - cap;
+        if (sobra > 0) viol += sobra / (cap > 0 ? cap : 1.0);
+    }
+    double tiempo = inst.gamma * e.dist + inst.eta * e.carga;
+    if (tiempo - inst.Tmax > 0) viol += (tiempo - inst.Tmax) / (inst.Tmax > 0 ? inst.Tmax : 1.0);
+    return viol;
+}
+
+static void repara_factibilidad(Rutas& rutas, const Instancia& inst) {
+    int V = (int)rutas.size();
+    std::vector<EstadoRuta> est(V);
+    for (int v = 0; v < V; ++v) est[v] = estado_ruta(v, rutas[v], inst);
+    int movimientos = 0, tope = 4 * (int)inst.N.size();
+    for (int v = 0; v < V; ++v) {
+        while (!rutas[v].empty() && movimientos < tope && viol_estado(v, est[v], inst) > 1e-9) {
+            int bi = -1; double bv = INF; EstadoRuta be;
+            for (int i = 0; i < (int)rutas[v].size(); ++i) {
+                std::vector<int> r = rutas[v];
+                r.erase(r.begin() + i);
+                EstadoRuta e = estado_ruta(v, r, inst);
+                double vi = r.empty() ? 0.0 : viol_estado(v, e, inst);
+                if (vi < bv - 1e-12) { bv = vi; bi = i; be = e; }
+            }
+            int p = rutas[v][bi];
+            int bw = -1, bq = -1; double bc = INF; EstadoRuta bew;
+            for (int w = 0; w < V; ++w) {
+                if (w == v) continue;
+                int dep = inst.vehicle_map[w].first;
+                EstadoRuta base = est[w];
+                for (size_t t = 0; t < inst.R.size(); ++t) {
+                    auto it = inst.q.find({p, inst.R[t]});
+                    if (it != inst.q.end()) base.carga_r[t] += it->second;
+                }
+                base.carga += inst.carga_punto.at(p);
+                int len = (int)rutas[w].size();
+                for (int q = 0; q <= len; ++q) {
+                    int prev = (q == 0) ? dep : rutas[w][q - 1];
+                    int nxt = (q == len) ? dep : rutas[w][q];
+                    double delta = inst.dist(prev, p) + inst.dist(p, nxt) - (len == 0 ? 0.0 : inst.dist(prev, nxt));
+                    if (delta >= bc) continue;
+                    EstadoRuta e = base; e.dist = est[w].dist + delta;
+                    if (viol_estado(w, e, inst) <= 1e-9) { bc = delta; bw = w; bq = q; bew = e; }
+                }
+            }
+            if (bw < 0) break;
+            rutas[v].erase(rutas[v].begin() + bi); est[v] = be;
+            rutas[bw].insert(rutas[bw].begin() + bq, p); est[bw] = bew;
+            ++movimientos;
+        }
+    }
+}
+
 std::vector<std::vector<int>> inicializa_poblacion(const Instancia& inst,
                                                    int popsize, RNG& rng) {
     std::vector<std::vector<int>> pob;
-    int n_greedy = std::max(1, (int)(popsize * 0.15));
-    int n_balance = std::max(1, (int)(popsize * 0.15));
+    int n_greedy = std::max(1, (int)(popsize * PRM.f_semilla));
+    int n_balance = std::max(1, (int)(popsize * PRM.f_semilla));
     std::vector<int> base_g = greedy_cercania(inst, rng);
     std::vector<int> base_b = orientada_balance(inst, rng);
     pob.push_back(base_g);
@@ -223,6 +303,13 @@ std::vector<std::vector<int>> inicializa_poblacion(const Instancia& inst,
     for (int i = 0; i < n_balance - 1; ++i) pob.push_back(mutacion(base_b, inst, rng));
     while ((int)pob.size() < popsize) pob.push_back(individuo_aleatorio(inst, rng));
     pob.resize(popsize);
+    if (PRM.rep_ini == 1) {
+        for (auto& c : pob) {
+            Rutas r = decode(c, inst);
+            repara_factibilidad(r, inst);
+            c = codifica(r, inst);
+        }
+    }
     return pob;
 }
 
@@ -274,7 +361,7 @@ static std::vector<int> ox(const std::vector<int>& c1, const std::vector<int>& c
 
 std::vector<int> cruzamiento(const std::vector<int>& a, const std::vector<int>& b,
                              const Instancia& inst, RNG& rng) {
-    if (inst.n_vehiculos == 1 || rng.rand01() < 0.5) return ox(a, b, inst, rng);
+    if (inst.n_vehiculos == 1 || rng.rand01() < PRM.p_ox) return ox(a, b, inst, rng);
     return rbx(a, b, inst, rng);
 }
 
@@ -399,7 +486,9 @@ static void op_vaciar(Rutas& rutas, RNG& rng, const Instancia& inst) {
 
 std::vector<int> mutacion(const std::vector<int>& crom, const Instancia& inst, RNG& rng) {
     Rutas rutas = decode(crom, inst);
-    int op = rng.randrange(6);
+    // con w_local > 1 se agregan copias de los operadores de mejora (2: 2-opt, 3: or-opt)
+    int op = rng.randrange(6 + 2 * (PRM.w_local - 1));
+    if (op >= 6) op = 2 + (op - 6) % 2;
     switch (op) {
         case 0: op_swap(rutas, rng, inst); break;
         case 1: op_relocate(rutas, rng, inst); break;
@@ -529,6 +618,18 @@ static std::vector<Individuo> seleccion(const std::vector<Individuo>& P,
     return Q;
 }
 
+static EstadGen estad_gen(const std::vector<Individuo>& P, int gen) {
+    EstadGen e{gen, (int)P.size(), 0, 0.0, 0.0, INF};
+    double suma = 0.0;
+    for (auto& ind : P) {
+        if (!ind.factible) { ++e.n_infact; suma += ind.viol; }
+        e.viol_min = std::min(e.viol_min, ind.viol);
+    }
+    e.viol_media = P.empty() ? 0.0 : suma / P.size();
+    e.viol_media_inf = e.n_infact ? suma / e.n_infact : 0.0;
+    return e;
+}
+
 std::vector<Individuo> nsga2(const Instancia& inst, RNG& rng,
                              int popsize, int ngen, double pcross, double pmut) {
     // como en Deb, la poblacion debe ser multiplo de 4 (grupos de dos torneos)
@@ -539,6 +640,8 @@ std::vector<Individuo> nsga2(const Instancia& inst, RNG& rng,
     }
     auto fr = fast_nds(P);
     for (auto& f : fr) crowding(P, f);
+    TRAZA.clear();
+    TRAZA.push_back(estad_gen(P, 0));
 
     for (int gen = 1; gen < ngen; ++gen) {
         std::vector<Individuo> Q = seleccion(P, inst, rng, pcross, pmut);
@@ -567,6 +670,7 @@ std::vector<Individuo> nsga2(const Instancia& inst, RNG& rng,
         std::vector<Individuo> nuevaP;
         for (int idx : nueva) nuevaP.push_back(Rp[idx]);
         P = nuevaP;
+        TRAZA.push_back(estad_gen(P, gen));
     }
     return P;
 }

@@ -1,0 +1,16 @@
+# Escenario de sintonizacion de NSGA-II con ParamILS (borrador a validar con la profesora).
+# Los nombres de run_obj/overall_obj hay que confirmarlos contra los ejemplos de la version
+# que se instale (paramils2.3.8-source.tgz); en la guia de la 2.3 la calidad de solucion va
+# en el campo <best_sol> de la salida del algoritmo.
+algo = ./nsga2_wrapper.sh
+execdir = .
+deterministic = 0
+run_obj = qual
+overall_obj = mean
+cutoff_time = 600
+cutoff_length = max
+tunerTimeout = 43200
+paramfile = params.txt
+outdir = salida
+instance_file = instancias_train.txt
+test_instance_file = instancias_test.txt

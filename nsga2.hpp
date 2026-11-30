@@ -48,6 +48,28 @@ struct Individuo {
 
 typedef std::vector<std::vector<int>> Rutas;
 
+// ------------------------ Parametros sintonizables ----------------------
+// Los valores por defecto reproducen la configuracion usada hasta ahora.
+struct Parametros {
+    double pcross = 0.9;      // probabilidad de cruzamiento
+    double pmut = 0.3;        // probabilidad de mutacion por hijo
+    double p_ox = 0.5;        // prob. de usar cruce de orden (el resto: cruce basado en rutas)
+    double f_semilla = 0.15;  // fraccion de la poblacion inicial derivada de cada solucion constructiva
+    int w_local = 1;          // peso de los operadores de mejora (2-opt, or-opt) en la mutacion
+    int rep_ini = 0;          // 1: repara capacidad y turno en la poblacion inicial
+};
+extern Parametros PRM;
+
+// --------------------- Traza de infactibilidad por generacion ------------
+// Una entrada por generacion de la ultima llamada a nsga2 (gen 0 = poblacion inicial).
+struct EstadGen {
+    int gen, n_pob, n_infact;      // generacion, tamano de la poblacion, individuos infactibles
+    double viol_media;             // violacion media de toda la poblacion (factibles cuentan 0)
+    double viol_media_inf;         // violacion media de los infactibles
+    double viol_min;               // menor violacion de la poblacion (0 si hay factibles)
+};
+extern std::vector<EstadGen> TRAZA;
+
 // --------------------------- Representacion ----------------------------
 Rutas decode(const std::vector<int>& crom, const Instancia& inst);
 std::vector<int> codifica(const Rutas& rutas, const Instancia& inst);

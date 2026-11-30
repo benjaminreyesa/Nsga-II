@@ -16,3 +16,6 @@ cola.log
 resultados_presupuesto/
 resultados_cola_*/
 cola_*.log
+ronda2/
+resultados_r3_*/
+ronda3.log
