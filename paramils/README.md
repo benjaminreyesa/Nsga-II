@@ -25,3 +25,21 @@ Pasos en el servidor (pendiente): instalar ParamILS 2.3.8 (requiere Ruby), `make
 `python3 paramils/prepara_listas.py ~/experimentos/Instancias`, y lanzar ParamILS con
 `scenario_nsga2.txt` desactivando la poda (`-pruning 0`), porque el objetivo es calidad y no
 tiempo de ejecución.
+
+## Primera sintonización con la ronda 3
+
+| Archivo | Qué es |
+|---|---|
+| `referencias_r3/` | 19 frentes de Gurobi de la ronda 3 con las 13 resoluciones con solución |
+| `prepara_listas_r3.py` | listas de la ronda 3: entrenamiento = casos 1 a 3 (12 instancias), prueba = casos 4 y 5 (7) |
+| `lanzar_paramils.sh` | escribe el escenario con rutas absolutas y lanza ParamILS (`prueba`, corridas en segundo plano, `estado`) |
+| `evalua_config.py` | mide una configuración con el mismo costo que ve ParamILS, para comparar antes y después |
+
+Diseño: FocusedILS, costo medio `1 − HV/HV de Gurobi` sobre las instancias de entrenamiento,
+200.000 evaluaciones por ejecución, poda desactivada (`-pruning 0`), 4 corridas independientes
+(`-numRun 0..3`) de 2.500 ejecuciones cada una. `params.txt` incluye la reparación inicial (`repini`).
+
+    python3 paramils/prepara_listas_r3.py ~/experimentos/Instancias
+    ./paramils/lanzar_paramils.sh ~/paramils2.3.8 prueba
+    ./paramils/lanzar_paramils.sh ~/paramils2.3.8
+    ./paramils/lanzar_paramils.sh ~/paramils2.3.8 estado

@@ -1,10 +1,12 @@
-# Parametros de NSGA-II para ParamILS (borrador a validar con la profesora).
+# Parametros de NSGA-II para ParamILS.
 # Formato: nombre {valores posibles} [valor por defecto]. ParamILS necesita valores discretos.
 # El presupuesto es fijo en evaluaciones (ver nsga2_wrapper.sh), de modo que al cambiar
 # pop cambian las generaciones: generaciones = evaluaciones / pop.
+# El valor por defecto de cada parametro es el usado en las rondas 1 a 3 (200x1000, sin reparacion).
 pop {40,60,100,152,200,300,400} [200]
 pcross {0.6,0.7,0.8,0.9,1.0} [0.9]
 pmut {0.1,0.2,0.3,0.5,0.7,1.0} [0.3]
 pox {0.0,0.25,0.5,0.75,1.0} [0.5]
 fsem {0.0,0.05,0.15,0.3} [0.15]
 wlocal {1,2,4} [1]
+repini {0,1} [0]

@@ -19,3 +19,10 @@ cola_*.log
 ronda2/
 resultados_r3_*/
 ronda3.log
+ronda3/
+
+# sintonizacion: salidas y archivos generados en cada maquina
+paramils/salida_r3/
+paramils/scenario_r3.txt
+paramils/instancias_train_r3.txt
+paramils/instancias_test_r3.txt
