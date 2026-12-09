@@ -19,6 +19,8 @@ cola_*.log
 ronda2/
 resultados_r3_*/
 ronda3.log
+ronda3_sint.log
+resultados_r3_*.log
 ronda3/
 
 # sintonizacion: salidas y archivos generados en cada maquina
